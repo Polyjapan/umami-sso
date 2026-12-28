@@ -9,11 +9,12 @@ import { Panel } from '@/components/common/Panel';
 import { useConfig, useMessages, useTwoFactorStatusQuery } from '@/components/hooks';
 import { TwoFactorDisableModal } from '@/components/modals/TwoFactorDisableModal';
 import { TwoFactorSetupModal } from '@/components/modals/TwoFactorSetupModal';
+import { PasswordChangeButton } from './PasswordChangeButton';
 
 export function UserSecurityPage() {
   const { t, labels, messages } = useMessages();
-  const { oidcEnabled, loginDisabled } = useConfig() || {};
-  const ssoOnly = !!(loginDisabled && oidcEnabled);
+  const { cloudMode, oidcEnabled, loginDisabled } = useConfig();
+  const ssoOnly = loginDisabled && oidcEnabled;
   const { data: status, isLoading } = useTwoFactorStatusQuery(!ssoOnly);
   const queryClient = useQueryClient();
   const [showSetup, setShowSetup] = useState(false);
@@ -48,6 +49,18 @@ export function UserSecurityPage() {
     <PageBody>
       <Column gap="6">
         <PageHeader title={t(labels.security)} />
+        {!cloudMode && !ssoOnly && (
+          <Panel>
+            <Column gap="4">
+              <Row alignItems="center" gap="3">
+                <Text weight="bold">{t(labels.password)}</Text>
+              </Row>
+              <Row>
+                <PasswordChangeButton />
+              </Row>
+            </Column>
+          </Panel>
+        )}
         <Panel>
           {ssoOnly ? (
             <Text>

@@ -7,7 +7,6 @@ import {
   FormSubmitButton,
   Heading,
   Icon,
-  Loading,
   PasswordField,
   Text,
   TextField,
@@ -25,8 +24,8 @@ export function LoginForm() {
   const router = useRouter();
   const config = useConfig();
   const { mutateAsync, error } = useUpdateQuery('/auth/login');
-  const oidcEnabled = !!config?.oidcEnabled;
-  const loginDisabled = !!config?.loginDisabled;
+  const oidcEnabled = config.oidcEnabled;
+  const loginDisabled = config.loginDisabled;
   const ssoOnly = oidcEnabled && loginDisabled;
   const ssoLoginUrl = `${process.env.basePath || ''}/api/auth/oidc/login`;
 
@@ -52,10 +51,6 @@ export function LoginForm() {
       },
     });
   };
-
-  if (!config) {
-    return <Loading />;
-  }
 
   const handleSso = () => {
     window.location.href = ssoLoginUrl;
@@ -88,7 +83,7 @@ export function LoginForm() {
             name="username"
             rules={{ required: t(labels.required) }}
           >
-            <TextField autoComplete="username" />
+            <TextField autoComplete="username" autoFocus />
           </FormField>
 
           <FormField

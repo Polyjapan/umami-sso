@@ -1,12 +1,17 @@
 import { hasPermission } from '@/lib/auth';
 import { BOARD_ENTITY_TYPES, getBoardEntityIds, getResolvedComponentEntity } from '@/lib/boards';
 import { PERMISSIONS } from '@/lib/constants';
+import { getBillingAccess, getEntityBillingScope } from '@/lib/load';
 import type { Auth, BoardComponentConfig, BoardParameters } from '@/lib/types';
 import { getBoard, getReport, getTeamUser } from '@/queries/prisma';
 import { canViewLink } from './link';
 import { canViewPixel } from './pixel';
 import { canViewAllResources } from './user';
 import { canViewWebsite } from './website';
+
+async function hasBoardBillingAccess(board: Awaited<ReturnType<typeof getBoard>>) {
+  return !!board && !(await getBillingAccess(await getEntityBillingScope(board))).isPastDue;
+}
 
 const BOARD_COMPONENT_REPORT_TYPES = {
   Funnel: 'funnel',
@@ -172,13 +177,13 @@ export async function canViewBoard({ user, shareToken }: Auth, boardId: string) 
   }
 
   if (board.userId) {
-    return user.id === board.userId;
+    return user.id === board.userId && (await hasBoardBillingAccess(board));
   }
 
   if (board.teamId) {
     const teamUser = await getTeamUser(board.teamId, user.id);
 
-    return !!teamUser;
+    return !!teamUser && (await hasBoardBillingAccess(board));
   }
 
   return false;
@@ -193,6 +198,11 @@ export async function canUpdateBoard({ user }: Auth, boardId: string) {
     return true;
   }
 
+  // A team role or ownership never overrides a globally view-only user.
+  if (!hasPermission(user.role, PERMISSIONS.websiteUpdate)) {
+    return false;
+  }
+
   const board = await getBoard(boardId);
 
   if (!board) {
@@ -200,13 +210,17 @@ export async function canUpdateBoard({ user }: Auth, boardId: string) {
   }
 
   if (board.userId) {
-    return user.id === board.userId;
+    return user.id === board.userId && (await hasBoardBillingAccess(board));
   }
 
   if (board.teamId) {
     const teamUser = await getTeamUser(board.teamId, user.id);
 
-    return teamUser && hasPermission(teamUser.role, PERMISSIONS.websiteUpdate);
+    return (
+      !!teamUser &&
+      (await hasBoardBillingAccess(board)) &&
+      hasPermission(teamUser.role, PERMISSIONS.websiteUpdate)
+    );
   }
 
   return false;
@@ -221,6 +235,11 @@ export async function canDeleteBoard({ user }: Auth, boardId: string) {
     return true;
   }
 
+  // A team role or ownership never overrides a globally view-only user.
+  if (!hasPermission(user.role, PERMISSIONS.websiteDelete)) {
+    return false;
+  }
+
   const board = await getBoard(boardId);
 
   if (!board) {
@@ -228,13 +247,17 @@ export async function canDeleteBoard({ user }: Auth, boardId: string) {
   }
 
   if (board.userId) {
-    return user.id === board.userId;
+    return user.id === board.userId && (await hasBoardBillingAccess(board));
   }
 
   if (board.teamId) {
     const teamUser = await getTeamUser(board.teamId, user.id);
 
-    return teamUser && hasPermission(teamUser.role, PERMISSIONS.websiteDelete);
+    return (
+      !!teamUser &&
+      (await hasBoardBillingAccess(board)) &&
+      hasPermission(teamUser.role, PERMISSIONS.websiteDelete)
+    );
   }
 
   return false;

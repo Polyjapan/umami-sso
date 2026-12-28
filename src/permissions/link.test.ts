@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { getBillingAccess, getEntityBillingScope } from '@/lib/load';
 import { getLink, getTeamUser } from '@/queries/prisma';
 import { canDeleteLink, canUpdateLink, canViewLink } from './link';
 
 vi.mock('@/queries/prisma', () => ({
   getLink: vi.fn(),
   getTeamUser: vi.fn(),
+}));
+
+vi.mock('@/lib/load', () => ({
+  getBillingAccess: vi.fn(),
+  getEntityBillingScope: vi.fn(),
 }));
 
 vi.mock('@/lib/auth', async () => {
@@ -25,6 +31,8 @@ const viewOnlyUser = { id: 'user-2', username: 'viewer', role: 'view-only', isAd
 beforeEach(() => {
   vi.mocked(getLink).mockReset();
   vi.mocked(getTeamUser).mockReset();
+  vi.mocked(getBillingAccess).mockResolvedValue({ isPastDue: false, isOwner: false });
+  vi.mocked(getEntityBillingScope).mockResolvedValue({ accountId: 'user-1' });
 });
 
 describe('canViewLink', () => {
@@ -156,4 +164,13 @@ describe('canDeleteLink', () => {
     vi.mocked(getTeamUser).mockResolvedValue({ role: 'team-view-only' } as any);
     await expect(canDeleteLink({ user: normalUser }, 'link-1')).resolves.toBe(false);
   });
+});
+
+// The global view-only role must win over ownership, even for the user's own link.
+test('denies a globally view-only owner from updating or deleting', async () => {
+  const viewOnlyUser = { id: 'user-1', username: 'viewer', role: 'view-only', isAdmin: false };
+  vi.mocked(getLink).mockResolvedValue({ userId: 'user-1' } as any);
+
+  await expect(canUpdateLink({ user: viewOnlyUser }, 'link-1')).resolves.toBe(false);
+  await expect(canDeleteLink({ user: viewOnlyUser }, 'link-1')).resolves.toBe(false);
 });
